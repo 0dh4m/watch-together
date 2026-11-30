@@ -3,7 +3,7 @@
 <div align="center">
 
 [![Author](https://img.shields.io/badge/Author-0dh4m-2563eb?style=flat-square&logo=github&logoColor=white)](https://github.com/0dh4m)
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-Watch%20Together-0284c7?style=flat-square&logo=google-chrome&logoColor=white)](https://0dh4m.github.io/demos/watch-together/index.html)
+[![Preview](https://img.shields.io/badge/Preview-Watch%20Together-0284c7?style=flat-square&logo=google-chrome&logoColor=white)](https://0dh4m.github.io/demos/watch-together/index.html)
 [![WebRTC](https://img.shields.io/badge/WebRTC-P2P%20Voice%20Mesh-38bdf8?style=flat-square)](https://github.com/0dh4m/watch-together)
 [![Socket.IO](https://img.shields.io/badge/Real--Time-Socket.IO%20v4-6366f1?style=flat-square)](https://github.com/0dh4m/watch-together)
 [![License](https://img.shields.io/badge/License-MIT-slate?style=flat-square)](LICENSE)
@@ -12,7 +12,7 @@
 
 **Watch Together** is a real-time, progressive web application (PWA) for synchronized media playback across distributed clients. It combines sub-second clock drift compensation (<1.5s delta), WebRTC P2P mesh voice rooms, dynamic queue management, live WebSocket chat, and floating reaction physics.
 
-> **Live demo:** the hosted demo is a browser-side simulator. The full synchronized experience requires the Node.js server below.
+> **Hosted preview:** the page is a browser-side simulator. The full synchronized experience requires the Node.js server below.
 
 ---
 
@@ -68,10 +68,10 @@
 
 ---
 
-## 🚀 Live Demo & Getting Started
+## 🚀 Preview & Getting Started
 
 Experience the interactive simulator:
-👉 **[Launch Watch Together Demo](https://0dh4m.github.io/demos/watch-together/index.html)**
+👉 **[Launch Watch Together Preview](https://0dh4m.github.io/demos/watch-together/index.html)**
 
 ### Requirements
 - **Node.js 22+** (the server uses the built-in `node:sqlite` module).

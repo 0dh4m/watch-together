@@ -65,21 +65,25 @@ try {
 }
 
 // Server configuration
-const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => {
-  console.log('====================================================');
-  console.log(`🎬 Watch Together Server is live!`);
-  console.log(`🌐 Local URL:   http://localhost:${PORT}`);
-  console.log(`📡 WebSocket:   Ready for room synchronization`);
-  console.log(`📱 PWA:         Enabled (Service Worker & Manifest ready)`);
-  console.log('====================================================');
-});
-
-// Graceful shutdown
-process.on('SIGINT', () => {
-  console.log('\n[Server] Shutting down gracefully...');
-  server.close(() => {
-    console.log('[Server] Closed all connections.');
-    process.exit(0);
+if (require.main === module) {
+  const PORT = process.env.PORT || 3000;
+  server.listen(PORT, () => {
+    console.log('====================================================');
+    console.log(`🎬 Watch Together Server is live!`);
+    console.log(`🌐 Local URL:   http://localhost:${PORT}`);
+    console.log(`📡 WebSocket:   Ready for room synchronization`);
+    console.log(`📱 PWA:         Enabled (Service Worker & Manifest ready)`);
+    console.log('====================================================');
   });
-});
+
+  // Graceful shutdown
+  process.on('SIGINT', () => {
+    console.log('\n[Server] Shutting down gracefully...');
+    server.close(() => {
+      console.log('[Server] Closed all connections.');
+      process.exit(0);
+    });
+  });
+}
+
+module.exports = { app, server, io };

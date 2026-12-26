@@ -85,6 +85,8 @@ npm start
 # Open http://localhost:3000 in your browser
 ```
 
+Run the tests with `npm test`. Set `DATA_DIR` to keep the SQLite database outside `data/`.
+
 ---
 
 ## 👨‍💻 Author

@@ -16,39 +16,39 @@ function setupSocketHandlers(io) {
     // Helper to get room code
     const getRoom = () => currentRoomCode ? roomManager.getRoom(currentRoomCode) : null;
 
+    // A handler that throws would take the whole server down, so every client
+    // event goes through here: bad payloads become {} and errors are contained.
+    const on = (event, handler) => {
+      socket.on(event, (...args) => {
+        const callback = typeof args[args.length - 1] === 'function' ? args.pop() : undefined;
+        const payload = args[0] && typeof args[0] === 'object' ? args[0] : {};
+        try {
+          handler(payload, callback);
+        } catch (err) {
+          console.error(`[Socket] "${event}" failed:`, err.message);
+          if (callback) callback({ success: false, message: 'Invalid request' });
+        }
+      });
+    };
+
     // 1. Join Room
-    socket.on('join_room', ({ roomCode, user, password }, callback) => {
-      if (!roomCode || !user) {
+    on('join_room', ({ roomCode, user, password }, callback) => {
+      if (typeof roomCode !== 'string' || !roomCode.trim() || !user || typeof user !== 'object') {
         if (callback) callback({ success: false, message: 'Invalid join parameters' });
         return;
       }
 
       const code = roomCode.toUpperCase().trim();
-      let room = roomManager.getRoom(code);
+      let room = roomManager.loadRoom(code);
 
-      // If room not in memory, try rehydrating from SQLite
+      // Unknown code: create the room with this user as host
       if (!room) {
-        const savedRoom = db.getRoom(code);
-        if (savedRoom) {
-          room = roomManager.createRoom({
-            title: savedRoom.title,
-            isPrivate: savedRoom.isPrivate,
-            controlMode: savedRoom.controlMode,
-            autoPauseOnBuffer: savedRoom.autoPauseOnBuffer
-          });
-          room.code = savedRoom.code;
-          room.passwordHash = savedRoom.passwordHash;
-          roomManager.rooms.set(savedRoom.code, room);
-        } else {
-          // If room doesn't exist, auto-create it with this user as host
-          room = roomManager.createRoom({
-            title: `Room ${code}`,
-            hostId: socket.id,
-            isPrivate: false
-          });
-          room.code = code;
-          roomManager.rooms.set(code, room);
-        }
+        room = roomManager.createRoom({
+          code,
+          title: `Room ${code}`,
+          hostId: socket.id,
+          isPrivate: false
+        });
       }
 
       // Password verification for private rooms
@@ -68,7 +68,7 @@ function setupSocketHandlers(io) {
       currentRoomCode = code;
       currentUser = {
         id: user.id || socket.id,
-        nickname: user.nickname ? user.nickname.trim().slice(0, 30) : `Guest-${socket.id.slice(0, 4)}`,
+        nickname: user.nickname ? String(user.nickname).trim().slice(0, 30) : `Guest-${socket.id.slice(0, 4)}`,
         avatar: user.avatar || 'neon-cat'
       };
 
@@ -116,7 +116,7 @@ function setupSocketHandlers(io) {
     });
 
     // 2. Heartbeat Ping / Pong for Drift Calculation & Latency Measurement
-    socket.on('heartbeat_ping', ({ clientTime }) => {
+    on('heartbeat_ping', ({ clientTime }) => {
       const room = getRoom();
       if (!room) return;
 
@@ -134,7 +134,7 @@ function setupSocketHandlers(io) {
     });
 
     // Client reports calculated ping
-    socket.on('report_ping', ({ ping }) => {
+    on('report_ping', ({ ping }) => {
       if (currentRoomCode) {
         roomManager.setMemberPing(currentRoomCode, socket.id, ping);
         // Throttle broadcast of ping update to every few seconds if needed
@@ -146,7 +146,7 @@ function setupSocketHandlers(io) {
     });
 
     // 3. Video Playback Synchronization
-    socket.on('sync_play', ({ currentTime }) => {
+    on('sync_play', ({ currentTime }) => {
       const room = getRoom();
       if (!room) return;
 
@@ -169,7 +169,7 @@ function setupSocketHandlers(io) {
       }
     });
 
-    socket.on('sync_pause', ({ currentTime }) => {
+    on('sync_pause', ({ currentTime }) => {
       const room = getRoom();
       if (!room) return;
 
@@ -189,7 +189,7 @@ function setupSocketHandlers(io) {
       }
     });
 
-    socket.on('sync_seek', ({ currentTime }) => {
+    on('sync_seek', ({ currentTime }) => {
       const room = getRoom();
       if (!room) return;
 
@@ -210,7 +210,7 @@ function setupSocketHandlers(io) {
       }
     });
 
-    socket.on('sync_rate', ({ playbackRate }) => {
+    on('sync_rate', ({ playbackRate }) => {
       const room = getRoom();
       if (!room) return;
 
@@ -231,7 +231,7 @@ function setupSocketHandlers(io) {
     });
 
     // 4. Change Video Source
-    socket.on('change_video', ({ type, url, title, duration }, callback) => {
+    on('change_video', ({ type, url, title, duration }, callback) => {
       const room = getRoom();
       if (!room) return;
 
@@ -269,7 +269,7 @@ function setupSocketHandlers(io) {
     });
 
     // 5. Buffer State & Smart Auto-Pause
-    socket.on('buffer_state', ({ isBuffering }) => {
+    on('buffer_state', ({ isBuffering }) => {
       if (!currentRoomCode) return;
       const result = roomManager.setMemberBuffering(currentRoomCode, socket.id, isBuffering);
 
@@ -309,7 +309,7 @@ function setupSocketHandlers(io) {
     });
 
     // 6. Host Settings & Controls
-    socket.on('set_control_mode', ({ mode }) => {
+    on('set_control_mode', ({ mode }) => {
       const room = getRoom();
       if (!room || room.hostId !== socket.id) {
         socket.emit('error_notice', { message: 'Only the room host can change control settings.' });
@@ -335,7 +335,7 @@ function setupSocketHandlers(io) {
       io.to(`room_${currentRoomCode}`).emit('new_message', sysMsg);
     });
 
-    socket.on('set_auto_pause', ({ enabled }) => {
+    on('set_auto_pause', ({ enabled }) => {
       const room = getRoom();
       if (!room || room.hostId !== socket.id) return;
 
@@ -347,7 +347,7 @@ function setupSocketHandlers(io) {
       });
     });
 
-    socket.on('transfer_host', ({ targetSocketId }) => {
+    on('transfer_host', ({ targetSocketId }) => {
       const room = getRoom();
       if (!room || room.hostId !== socket.id) return;
 
@@ -384,7 +384,7 @@ function setupSocketHandlers(io) {
       io.to(`room_${currentRoomCode}`).emit('new_message', sysMsg);
     });
 
-    socket.on('kick_member', ({ targetSocketId }) => {
+    on('kick_member', ({ targetSocketId }) => {
       const room = getRoom();
       if (!room || room.hostId !== socket.id || targetSocketId === socket.id) return;
 
@@ -416,7 +416,7 @@ function setupSocketHandlers(io) {
     });
 
     // 7. Playlist Queue Operations
-    socket.on('queue_add', ({ item }, callback) => {
+    on('queue_add', ({ item }, callback) => {
       const room = getRoom();
       if (!room) return;
 
@@ -447,7 +447,7 @@ function setupSocketHandlers(io) {
       }
     });
 
-    socket.on('queue_remove', ({ itemId }) => {
+    on('queue_remove', ({ itemId }) => {
       const room = getRoom();
       if (!room) return;
 
@@ -464,7 +464,7 @@ function setupSocketHandlers(io) {
       }
     });
 
-    socket.on('queue_reorder', ({ oldIndex, newIndex }) => {
+    on('queue_reorder', ({ oldIndex, newIndex }) => {
       const room = getRoom();
       if (!room) return;
 
@@ -480,7 +480,7 @@ function setupSocketHandlers(io) {
       }
     });
 
-    socket.on('queue_play_next', () => {
+    on('queue_play_next', () => {
       const room = getRoom();
       if (!room) return;
 
@@ -507,7 +507,7 @@ function setupSocketHandlers(io) {
     });
 
     // 8. Live Text Chat & Floating Reactions
-    socket.on('send_message', ({ text, replyTo }) => {
+    on('send_message', ({ text, replyTo }) => {
       if (!currentRoomCode || !text || !text.trim()) return;
 
       const cleanText = text.trim().slice(0, 500);
@@ -528,7 +528,7 @@ function setupSocketHandlers(io) {
       io.to(`room_${currentRoomCode}`).emit('new_message', msg);
     });
 
-    socket.on('send_reaction', ({ emoji }) => {
+    on('send_reaction', ({ emoji }) => {
       if (!currentRoomCode || !emoji) return;
       const allowedEmojis = ['😂', '❤️', '🔥', '😱', '👏', '💀', '🎉', '🍿', '😮', '🚀'];
       if (!allowedEmojis.includes(emoji)) return;
@@ -545,7 +545,7 @@ function setupSocketHandlers(io) {
     });
 
     // 9. WebRTC Mesh Voice Signaling
-    socket.on('voice_join', () => {
+    on('voice_join', () => {
       const room = getRoom();
       if (!room) return;
 
@@ -565,7 +565,7 @@ function setupSocketHandlers(io) {
       });
     });
 
-    socket.on('voice_leave', () => {
+    on('voice_leave', () => {
       if (!currentRoomCode) return;
       roomManager.setMemberVoiceState(currentRoomCode, socket.id, false);
       roomManager.setMemberSpeaking(currentRoomCode, socket.id, false);
@@ -584,7 +584,7 @@ function setupSocketHandlers(io) {
     });
 
     // WebRTC Offer / Answer / ICE Candidate forwarding
-    socket.on('webrtc_offer', ({ to, offer }) => {
+    on('webrtc_offer', ({ to, offer }) => {
       if (!to || !offer) return;
       io.to(to).emit('webrtc_offer', {
         from: socket.id,
@@ -594,7 +594,7 @@ function setupSocketHandlers(io) {
       });
     });
 
-    socket.on('webrtc_answer', ({ to, answer }) => {
+    on('webrtc_answer', ({ to, answer }) => {
       if (!to || !answer) return;
       io.to(to).emit('webrtc_answer', {
         from: socket.id,
@@ -602,7 +602,7 @@ function setupSocketHandlers(io) {
       });
     });
 
-    socket.on('webrtc_ice_candidate', ({ to, candidate }) => {
+    on('webrtc_ice_candidate', ({ to, candidate }) => {
       if (!to || !candidate) return;
       io.to(to).emit('webrtc_ice_candidate', {
         from: socket.id,
@@ -611,7 +611,7 @@ function setupSocketHandlers(io) {
     });
 
     // Voice speaking indicator (for glowing avatar halo)
-    socket.on('voice_speaking_state', ({ isSpeaking }) => {
+    on('voice_speaking_state', ({ isSpeaking }) => {
       if (!currentRoomCode) return;
       roomManager.setMemberSpeaking(currentRoomCode, socket.id, isSpeaking);
 
@@ -622,7 +622,7 @@ function setupSocketHandlers(io) {
     });
 
     // 10. Live Room Polls
-    socket.on('poll_create', ({ question, options }, callback) => {
+    on('poll_create', ({ question, options }, callback) => {
       const room = getRoom();
       if (!room || !question || !Array.isArray(options) || options.length < 2) return;
 
@@ -644,7 +644,7 @@ function setupSocketHandlers(io) {
       }
     });
 
-    socket.on('poll_vote', ({ pollId, optionIndex }) => {
+    on('poll_vote', ({ pollId, optionIndex }) => {
       if (!currentRoomCode || !pollId) return;
       const poll = roomManager.votePoll(currentRoomCode, pollId, optionIndex, currentUser?.id || socket.id);
       if (poll) {
@@ -652,7 +652,7 @@ function setupSocketHandlers(io) {
       }
     });
 
-    socket.on('poll_end', ({ pollId }) => {
+    on('poll_end', ({ pollId }) => {
       const room = getRoom();
       if (!room || !pollId) return;
 
@@ -663,7 +663,7 @@ function setupSocketHandlers(io) {
     });
 
     // 11. Typing Indicators
-    socket.on('typing_state', ({ isTyping }) => {
+    on('typing_state', ({ isTyping }) => {
       if (!currentRoomCode) return;
       socket.to(`room_${currentRoomCode}`).emit('user_typing', {
         socketId: socket.id,
@@ -673,7 +673,7 @@ function setupSocketHandlers(io) {
     });
 
     // 12. Subtitle Synchronization
-    socket.on('sync_subtitles', (subtitlesData) => {
+    on('sync_subtitles', (subtitlesData) => {
       if (!currentRoomCode) return;
       const subtitles = roomManager.setSubtitles(currentRoomCode, subtitlesData);
       io.to(`room_${currentRoomCode}`).emit('subtitles_synced', { subtitles });
@@ -690,7 +690,7 @@ function setupSocketHandlers(io) {
     });
 
     // 13. Screen Sharing Video Broadcast
-    socket.on('screen_share_started', () => {
+    on('screen_share_started', () => {
       const room = getRoom();
       if (!room) return;
       room.screenSharingUser = socket.id;
@@ -700,7 +700,7 @@ function setupSocketHandlers(io) {
       });
     });
 
-    socket.on('screen_share_stopped', () => {
+    on('screen_share_stopped', () => {
       const room = getRoom();
       if (!room) return;
       if (room.screenSharingUser === socket.id) {

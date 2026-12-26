@@ -21,24 +21,7 @@ router.get('/rooms', (req, res) => {
 router.get('/rooms/:code', (req, res) => {
   try {
     const code = req.params.code.toUpperCase();
-    let room = roomManager.getRoom(code);
-
-    if (!room) {
-      // Check database if it was saved
-      const savedRoom = db.getRoom(code);
-      if (savedRoom) {
-        // Rehydrate in-memory room from DB
-        room = roomManager.createRoom({
-          title: savedRoom.title,
-          isPrivate: savedRoom.isPrivate,
-          controlMode: savedRoom.controlMode,
-          autoPauseOnBuffer: savedRoom.autoPauseOnBuffer
-        });
-        room.code = savedRoom.code;
-        room.passwordHash = savedRoom.passwordHash;
-        roomManager.rooms.set(savedRoom.code, room);
-      }
-    }
+    const room = roomManager.loadRoom(code);
 
     if (!room) {
       return res.status(404).json({ success: false, message: 'Room not found' });

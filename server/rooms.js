@@ -39,13 +39,35 @@ class RoomManager {
     return inputHash === room.passwordHash;
   }
 
-  createRoom({ title, hostId, isPrivate = false, password = '', controlMode = 'collaborative', autoPauseOnBuffer = true, initialVideo = null }) {
-    let code = this.generateCode();
-    while (this.rooms.has(code)) {
+  /**
+   * Return the room, loading it from SQLite when it is not in memory.
+   */
+  loadRoom(code) {
+    const cleanCode = String(code || '').toUpperCase().trim();
+    const room = this.getRoom(cleanCode);
+    if (room) return room;
+
+    const saved = db.getRoom(cleanCode);
+    if (!saved) return null;
+
+    return this.createRoom({
+      code: saved.code,
+      title: saved.title,
+      isPrivate: saved.isPrivate,
+      passwordHash: saved.passwordHash,
+      controlMode: saved.controlMode,
+      autoPauseOnBuffer: saved.autoPauseOnBuffer,
+      createdAt: saved.createdAt
+    });
+  }
+
+  createRoom({ code: requestedCode = null, title, hostId, isPrivate = false, password = '', passwordHash: savedHash = null, createdAt = null, controlMode = 'collaborative', autoPauseOnBuffer = true, initialVideo = null }) {
+    let code = requestedCode || this.generateCode();
+    while (!requestedCode && this.rooms.has(code)) {
       code = this.generateCode();
     }
 
-    const passwordHash = isPrivate && password ? this.hashPassword(password) : null;
+    const passwordHash = savedHash || (isPrivate && password ? this.hashPassword(password) : null);
     const now = Date.now();
 
     const room = {
@@ -56,7 +78,7 @@ class RoomManager {
       passwordHash,
       controlMode: controlMode === 'host_only' ? 'host_only' : 'collaborative',
       autoPauseOnBuffer: autoPauseOnBuffer !== false,
-      createdAt: now,
+      createdAt: createdAt || now,
       lastActive: now,
       // Video state & Master Clock
       video: {
